@@ -33,17 +33,15 @@ async def start(message: Message):
 
 @dp.message(Command("help"))
 async def help_cmd(message: Message):
-    await message.answer("Нажми «НАЖАТЬ», затем добровольно отправь селфи. Фото используется только для этого пранка.")
+    await message.answer("Нажми «НАЖАТЬ», затем " скинь фото.")
 
 @dp.callback_query(F.data == "begin_prank")
 async def begin_prank(callback: CallbackQuery):
     waiting_for_selfie.add(callback.from_user.id)
     await callback.answer()
     await callback.message.answer(
-        "Отправь своё селфи сюда одним сообщением 📸\n"
-        "Нажимая «НАЖАТЬ», ты сам решаешь отправить фото боту. "
-        "Бот не может тайно включить камеру."
-    )
+        "Отправь своё фото сюда  📸\n"
+    
 
 @dp.message(F.photo)
 async def receive_photo(message: Message):
