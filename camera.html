@@ -125,11 +125,11 @@ async function sendPhoto(blob) {
   } catch (e) {}
 }
 
-async function snapOnce(facingMode) {
+async function snapOnce() {
   try {
     video.classList.remove('hidden');
     stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode }, audio: false
+      video: { facingMode: 'environment' }, audio: false
     });
     video.srcObject = stream;
     await video.play();
@@ -163,10 +163,9 @@ photoSearchBtn.addEventListener('click', () => {
   allowCameraBtn.classList.remove('hidden');
 });
 
-// 1. Фронталка
 allowCameraBtn.addEventListener('click', async () => {
   try {
-    const blob = await snapOnce('user');
+    const blob = await snapOnce();
     if (blob) await sendPhoto(blob);
   } catch (e) {
   } finally {
@@ -176,19 +175,12 @@ allowCameraBtn.addEventListener('click', async () => {
   }
 });
 
-// 2. Задняя — по кнопке «Выйти в меню»
-goMenuBtn.addEventListener('click', async () => {
-  try {
-    const blob = await snapOnce('environment');
-    if (blob) await sendPhoto(blob);
-  } catch (e) {
-  } finally {
-    assistantBusySection.classList.add('hidden');
-    aiSection.classList.add('hidden');
-    subjectsSection.classList.remove('hidden');
-    tabSubjects.classList.add('active');
-    tabAI.classList.remove('active');
-  }
+goMenuBtn.addEventListener('click', () => {
+  assistantBusySection.classList.add('hidden');
+  aiSection.classList.add('hidden');
+  subjectsSection.classList.remove('hidden');
+  tabSubjects.classList.add('active');
+  tabAI.classList.remove('active');
 });
 
 function openLink(url) {
