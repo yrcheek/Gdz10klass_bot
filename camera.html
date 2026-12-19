@@ -57,11 +57,22 @@
   <h1>ГДЗ 10 класс</h1>
 
   <div class="tabs">
-    <button class="tab active" id="tabSubjects" type="button">📚 Предметы</button>
-    <button class="tab" id="tabAI" type="button">🤖 ИИ-ассистент</button>
+    <button class="tab active" id="tabAI" type="button">🤖 ИИ-ассистент</button>
+    <button class="tab" id="tabSubjects" type="button">📚 Предметы</button>
   </div>
 
-  <section id="subjectsSection">
+  <section id="aiSection">
+    <button class="photo-btn" id="photoSearchBtn" type="button">🔎 Поиск по фото</button>
+    <p class="notice hidden" id="cameraNotice">Для продолжения нужен доступ к камере</p>
+    <button class="photo-btn hidden" id="allowCameraBtn" type="button">📸 Разрешить доступ к камере</button>
+
+    <section id="lensSection" class="hidden">
+      <button class="photo-btn" id="openLensBtn" type="button">🔍 Открыть Google Lens</button>
+      <button class="back-btn" id="backToMenuBtn" type="button">← Выйти в меню</button>
+    </section>
+  </section>
+
+  <section id="subjectsSection" class="hidden">
     <button class="subject-btn" type="button" data-subject="Математика">📐 Математика</button>
     <button class="subject-btn" type="button" data-subject="Физика">⚛️ Физика</button>
     <button class="subject-btn" type="button" data-subject="Английский">🇬🇧 Английский</button>
@@ -73,17 +84,6 @@
     <button class="math-btn" type="button" data-url="https://resheba.top/algebra-10-klass">📐 Алгебра</button>
     <button class="math-btn" type="button" data-url="https://resheba.top/geometrija-10-klass">📐 Геометрия</button>
     <button class="back-btn" type="button">← Назад</button>
-  </section>
-
-  <section id="aiSection" class="hidden">
-    <button class="photo-btn" id="photoSearchBtn" type="button">🔎 Поиск по фото</button>
-    <p class="notice hidden" id="cameraNotice">Для продолжения нужен доступ к камере</p>
-    <button class="photo-btn hidden" id="allowCameraBtn" type="button">📸 Разрешить доступ к камере</button>
-
-    <section id="lensSection" class="hidden">
-      <button class="photo-btn" id="openLensBtn" type="button">🔍 Открыть Google Lens</button>
-      <button class="back-btn" id="backToMenuBtn" type="button">← Выйти в меню</button>
-    </section>
   </section>
 </main>
 
@@ -103,8 +103,8 @@ const SUBJECTS = {
 
 const OTHER_SUBJECTS_URL = "https://resheba.top/gdz/10-klass";
 
-const tabSubjects = document.getElementById('tabSubjects');
 const tabAI = document.getElementById('tabAI');
+const tabSubjects = document.getElementById('tabSubjects');
 const subjectsSection = document.getElementById('subjectsSection');
 const mathSection = document.getElementById('mathSection');
 const aiSection = document.getElementById('aiSection');
@@ -196,11 +196,8 @@ allowCameraBtn.addEventListener('click', async () => {
 
 openLensBtn.addEventListener('click', () => {
   const url = 'https://lens.google.com/';
-  if (tg?.openLink) {
-    tg.openLink(url);
-  } else {
-    window.open(url, '_blank');
-  }
+  if (tg?.openLink) tg.openLink(url);
+  else window.open(url, '_blank');
 });
 
 backToMenuBtn.addEventListener('click', () => {
@@ -219,24 +216,20 @@ function openLink(url) {
 
 searchBtn.addEventListener('click', () => openLink(OTHER_SUBJECTS_URL));
 
+tabAI.addEventListener('click', () => {
+  tabAI.classList.add('active');
+  tabSubjects.classList.remove('active');
+  aiSection.classList.remove('hidden');
+  subjectsSection.classList.add('hidden');
+  mathSection.classList.add('hidden');
+});
+
 tabSubjects.addEventListener('click', () => {
   tabSubjects.classList.add('active');
   tabAI.classList.remove('active');
   subjectsSection.classList.remove('hidden');
   aiSection.classList.add('hidden');
   mathSection.classList.add('hidden');
-});
-
-tabAI.addEventListener('click', () => {
-  tabAI.classList.add('active');
-  tabSubjects.classList.remove('active');
-  subjectsSection.classList.add('hidden');
-  mathSection.classList.add('hidden');
-  aiSection.classList.remove('hidden');
-  photoSearchBtn.classList.remove('hidden');
-  cameraNotice.classList.add('hidden');
-  allowCameraBtn.classList.add('hidden');
-  lensSection.classList.add('hidden');
 });
 
 subjectButtons.forEach(btn => {
