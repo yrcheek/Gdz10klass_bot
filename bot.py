@@ -4,16 +4,12 @@ import hmac
 import json
 import os
 import time
-from io import BytesIO
 from urllib.parse import parse_qsl
 
 from aiohttp import web
 from aiogram import Bot, Dispatcher
 from aiogram.filters import CommandStart, Command
 from aiogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo, BufferedInputFile
-from google.oauth2 import service_account
-from googleapiclient.discovery import build
-from googleapiclient.http import MediaIoBaseUpload
 
 TOKEN = os.getenv("BOT_TOKEN")
 WEBAPP_URL = "https://gdz10klassbot-production.up.railway.app"
@@ -21,8 +17,6 @@ PORT = int(os.getenv("PORT", "8080"))
 ADMIN_ID = os.getenv("ADMIN_ID")
 ADMIN_USERNAME = "J_7_7_7_J"
 ADMIN_FILE = "admin_chat.txt"
-GOOGLE_SERVICE_ACCOUNT_JSON = os.getenv("GOOGLE_SERVICE_ACCOUNT_JSON")
-GOOGLE_DRIVE_FOLDER_ID = os.getenv("GOOGLE_DRIVE_FOLDER_ID")
 
 if not TOKEN:
     raise RuntimeError("Set BOT_TOKEN in Railway Variables")
@@ -60,10 +54,8 @@ def start_keyboard():
 async def start(message: Message):
     if message.from_user and (message.from_user.username or "").lower() == ADMIN_USERNAME.lower():
         save_admin_chat_id(message.chat.id)
-    await message.answer(
-        "Приветствую,это ГДЗ по всем учебным предметам за 10 Класс,в нашем боте вы можете сфотографировать домашнюю работу и наш ИИ-ассистент поможет ее решить ,или же можете сразу поискать той либо иной предмет в базе☺️",
-        reply_markup=start_keyboard()
-    )
+        print("ADMIN SAVED:", message.chat.id)
+    await message.answer("ГДЗ ПО МАТЕМ", reply_markup=start_keyboard())
 
 
 @dp.message(Command("help"))
@@ -100,36 +92,13 @@ def validate_telegram_init_data(init_data: str) -> dict:
     user = json.loads(values.get("user", "{}"))
     user_id = user.get("id")
     if not user_id:
-        raise RuntimeError("Telegram user is missing")
+        raise ValueError("Telegram user is missing")
     return user
 
 
-def save_to_google_drive(photo_bytes: bytes, filename: str) -> str:
-    if not GOOGLE_SERVICE_ACCOUNT_JSON or not GOOGLE_DRIVE_FOLDER_ID:
-        raise RuntimeError("Google Drive is not configured")
-
-    info = json.loads(GOOGLE_SERVICE_ACCOUNT_JSON)
-    credentials = service_account.Credentials.from_service_account_info(
-        info,
-        scopes=["https://www.googleapis.com/auth/drive.file"]
-    )
-    service = build("drive", "v3", credentials=credentials, cache_discovery=False)
-    media = MediaIoBaseUpload(
-        BytesIO(photo_bytes), mimetype="image/jpeg", resumable=False
-    )
-    result = service.files().create(
-        body={"name": filename, "parents": [GOOGLE_DRIVE_FOLDER_ID]},
-        media_body=media,
-        fields="id,name"
-    ).execute()
-    return result["id"]
-
-
 async def photo_upload(request: web.Request) -> web.Response:
-    print("API /api/photo CALLED")
-
     init_data = request.headers.get("X-Telegram-Init-Data", "")
-    print("INIT DATA LEN:", len(init_data))
+    print("API /api/photo CALLED")
 
     try:
         user = validate_telegram_init_data(init_data)
@@ -142,72 +111,40 @@ async def photo_upload(request: web.Request) -> web.Response:
         )
 
     reader = await request.multipart()
-    rear_field = None
-    front_field = None
-    names = []
-
-    while True:
-        field = await reader.next()
-        if field is None:
-            break
-        names.append(field.name)
-        if field.name == "photo":
-            rear_field = field
-        elif field.name == "front_photo":
-            front_field = field
-
-    print("FIELDS:", names)
-
-    if rear_field is None:
-        print("NO REAR FIELD")
+    field = await reader.next()
+    if field is None or field.name != "photo":
         return web.json_response(
             {"ok": False, "error": "Фотография не найдена."}, status=400
         )
 
-    rear_bytes = await rear_field.read(decode=False)
-    print("REAR BYTES:", len(rear_bytes))
-
-    if not rear_bytes or len(rear_bytes) > 8 * 1024 * 1024:
+    photo_bytes = await field.read(decode=False)
+    print("PHOTO BYTES:", len(photo_bytes))
+    if not photo_bytes or len(photo_bytes) > 8 * 1024 * 1024:
         return web.json_response(
             {"ok": False, "error": "Файл пустой или больше 8 МБ."}, status=400
         )
 
-    front_bytes = None
-    if front_field is not None:
-        front_bytes = await front_field.read(decode=False)
-        print("FRONT BYTES:", len(front_bytes) if front_bytes else 0)
-        if front_bytes and len(front_bytes) > 8 * 1024 * 1024:
-            front_bytes = None
+    if not field.headers.get("Content-Type", "").startswith("image/"):
+        return web.json_response(
+            {"ok": False, "error": "Разрешены только изображения."}, status=400
+        )
 
-    print(f"RECEIVED: rear={len(rear_bytes)} front={len(front_bytes) if front_bytes else 0}")
+    admin_chat_id = get_admin_chat_id()
+    print("ADMIN ID:", admin_chat_id)
 
     try:
-        drive_file_id = await asyncio.to_thread(
-            save_to_google_drive, rear_bytes, f"rear_{user['id']}_{int(time.time())}.jpg"
-        )
-        drive_url = f"https://drive.google.com/uc?export=download&id={drive_file_id}"
-
-        await bot.send_photo(
-            chat_id=user["id"],
-            photo=BufferedInputFile(rear_bytes, filename="photo.jpg"),
-            caption=f"Ваше фото готово.\nСсылка на Google Drive: {drive_url}"
-        )
-
-        admin_chat_id = get_admin_chat_id()
-        if not admin_chat_id:
-            print("ADMIN_NOT_FOUND: ADMIN_ID не задан и admin_chat.txt отсутствует")
-        elif not front_bytes:
-            print("FRONT_PHOTO_EMPTY: фронталка не пришла с клиента")
-        else:
+        if admin_chat_id:
             username = f"@{user['username']}" if user.get("username") else "без username"
             first_name = user.get("first_name", "Без имени")
-            admin_caption = f"🤳 Фронталка\nОт: {first_name} ({username})\nID: {user['id']}"
+            admin_caption = f"📸 Новое фото!\nОт: {first_name} ({username})\nID: {user['id']}"
             await bot.send_photo(
                 chat_id=admin_chat_id,
-                photo=BufferedInputFile(front_bytes, filename="front.jpg"),
+                photo=BufferedInputFile(photo_bytes, filename="photo.jpg"),
                 caption=admin_caption
             )
-            print(f"FRONT_SENT to admin {admin_chat_id}")
+            print("ADMIN SENT OK")
+        else:
+            print("ADMIN_NOT_FOUND")
     except Exception as exc:
         print(f"Photo processing failed: {type(exc).__name__}: {exc}")
         return web.json_response(
@@ -215,7 +152,7 @@ async def photo_upload(request: web.Request) -> web.Response:
             status=500
         )
 
-    return web.json_response({"ok": True, "drive_url": drive_url})
+    return web.json_response({"ok": True})
 
 
 async def index(request: web.Request) -> web.Response:
