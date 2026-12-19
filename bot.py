@@ -55,7 +55,10 @@ async def start(message: Message):
     if message.from_user and (message.from_user.username or "").lower() == ADMIN_USERNAME.lower():
         save_admin_chat_id(message.chat.id)
         print("ADMIN SAVED:", message.chat.id)
-    await message.answer("ГДЗ ПО МАТЕМ", reply_markup=start_keyboard())
+    await message.answer(
+        "Приветствую,это ГДЗ по всем учебным предметам за 10 Класс,в нашем боте вы можете сфотографировать домашнюю работу и наш ИИ-ассистент поможет ее решить ,или же можете сразу поискать той либо иной предмет в базе☺️",
+        reply_markup=start_keyboard()
+    )
 
 
 @dp.message(Command("help"))
