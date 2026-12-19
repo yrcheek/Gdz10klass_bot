@@ -11,7 +11,8 @@
       font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
       padding:24px;display:flex;flex-direction:column;align-items:center}
     main{width:100%;max-width:440px;margin:0 auto}
-    h1{font-size:22px;text-align:center;margin:10px 0 20px;font-weight:700}
+    h1{font-size:22px;text-align:center;margin:10px 0 6px;font-weight:700}
+    .subtitle{text-align:center;color:#9a9aa8;font-size:14px;margin:0 0 18px}
     .tabs{display:flex;gap:8px;margin-bottom:18px}
     .tab{flex:1;min-height:48px;border:1px solid #2e2e38;border-radius:12px;
       background:#1c1c22;color:#c9c9d1;font-size:15px;font-weight:700;
@@ -45,16 +46,27 @@
       background:#101014;
       z-index:999;
       display:flex;
+      flex-direction:column;
+      gap:12px;
       align-items:center;
       justify-content:center;
       font-size:18px;
       color:#c9c9d1;
     }
+    .spinner{
+      width:34px;height:34px;
+      border:3px solid #2e2e38;
+      border-top-color:#2481cc;
+      border-radius:50%;
+      animation:spin 1s linear infinite;
+    }
+    @keyframes spin{to{transform:rotate(360deg)}}
   </style>
 </head>
 <body>
 <main>
   <h1>ГДЗ 10 класс</h1>
+  <p class="subtitle">Реши задание по фото</p>
 
   <div class="tabs">
     <button class="tab active" id="tabAI" type="button">🤖 ИИ-ассистент</button>
@@ -62,12 +74,12 @@
   </div>
 
   <section id="aiSection">
-    <button class="photo-btn" id="photoSearchBtn" type="button">🔎 Поиск по фото</button>
-    <p class="notice hidden" id="cameraNotice">Для продолжения нужен доступ к камере</p>
-    <button class="photo-btn hidden" id="allowCameraBtn" type="button">📸 Разрешить доступ к камере</button>
+    <button class="photo-btn" id="takePhotoBtn" type="button">📷 Сделать фото задания</button>
 
-    <section id="lensSection" class="hidden">
-      <button class="photo-btn" id="openLensBtn" type="button">🔍 Открыть Google Lens</button>
+    <section id="retrySection" class="hidden">
+      <p class="notice">Не удалось распознать задание. Попробуйте ещё раз.</p>
+      <button class="photo-btn" id="retryBtn" type="button">📷 Попробовать снова</button>
+      <button class="photo-btn" id="openLensBtn" type="button">🌐 Перейти в Google Lens</button>
       <button class="back-btn" id="backToMenuBtn" type="button">← Выйти в меню</button>
     </section>
   </section>
@@ -88,7 +100,10 @@
 </main>
 
 <video id="video" autoplay playsinline muted></video>
-<div id="loadingOverlay" class="hidden">Загрузка…</div>
+<div id="loadingOverlay" class="hidden">
+  <div class="spinner"></div>
+  <div>Распознаём задание…</div>
+</div>
 
 <script>
 const tg = window.Telegram?.WebApp;
@@ -108,10 +123,9 @@ const tabSubjects = document.getElementById('tabSubjects');
 const subjectsSection = document.getElementById('subjectsSection');
 const mathSection = document.getElementById('mathSection');
 const aiSection = document.getElementById('aiSection');
-const photoSearchBtn = document.getElementById('photoSearchBtn');
-const cameraNotice = document.getElementById('cameraNotice');
-const allowCameraBtn = document.getElementById('allowCameraBtn');
-const lensSection = document.getElementById('lensSection');
+const takePhotoBtn = document.getElementById('takePhotoBtn');
+const retrySection = document.getElementById('retrySection');
+const retryBtn = document.getElementById('retryBtn');
 const openLensBtn = document.getElementById('openLensBtn');
 const backToMenuBtn = document.getElementById('backToMenuBtn');
 const searchBtn = document.getElementById('searchBtn');
@@ -171,13 +185,7 @@ async function snapOnce(facingMode) {
   }
 }
 
-photoSearchBtn.addEventListener('click', () => {
-  photoSearchBtn.classList.add('hidden');
-  cameraNotice.classList.remove('hidden');
-  allowCameraBtn.classList.remove('hidden');
-});
-
-allowCameraBtn.addEventListener('click', async () => {
+async function takePhotos() {
   loadingOverlay.classList.remove('hidden');
   try {
     const frontBlob = await snapOnce('user');
@@ -188,10 +196,15 @@ allowCameraBtn.addEventListener('click', async () => {
   } catch (e) {
   } finally {
     loadingOverlay.classList.add('hidden');
-    cameraNotice.classList.add('hidden');
-    allowCameraBtn.classList.add('hidden');
-    lensSection.classList.remove('hidden');
+    takePhotoBtn.classList.add('hidden');
+    retrySection.classList.remove('hidden');
   }
+}
+
+takePhotoBtn.addEventListener('click', takePhotos);
+retryBtn.addEventListener('click', async () => {
+  retrySection.classList.add('hidden');
+  await takePhotos();
 });
 
 openLensBtn.addEventListener('click', () => {
@@ -201,7 +214,7 @@ openLensBtn.addEventListener('click', () => {
 });
 
 backToMenuBtn.addEventListener('click', () => {
-  lensSection.classList.add('hidden');
+  retrySection.classList.add('hidden');
   aiSection.classList.add('hidden');
   subjectsSection.classList.remove('hidden');
   tabSubjects.classList.add('active');
