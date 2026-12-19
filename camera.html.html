@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Камера</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;background:#101014;color:#fff;font:16px Arial,sans-serif;padding:24px}
+    main{max-width:520px;margin:0 auto;text-align:center}
+    h1{font-size:27px;margin:12px 0}
+    button{
+      display:block;
+      width:100%;
+      min-height:56px;
+      border:0;
+      border-radius:13px;
+      padding:16px;
+      margin:8px 0;
+      font-size:17px;
+      font-weight:700;
+      background:#e52d48;
+      color:white;
+      cursor:pointer;
+      touch-action:manipulation;
+      -webkit-tap-highlight-color:transparent;
+      user-select:none;
+    }
+    button:active{transform:scale(0.99)}
+    button:disabled{opacity:.5;pointer-events:none}
+    #status{min-height:24px;color:#ffd1d8}
+    #result{width:100%;border-radius:16px;margin:16px 0;display:block}
+    .prank-title{font-size:26px;font-weight:800;color:#ff4d6d;margin:14px 0 6px}
+    .hidden{display:none}
+  </style>
+</head>
+<body>
+<main>
+  <h1 id="title">📸 Камера</h1>
+
+  <section id="cameraSection">
+    <video id="video" autoplay playsinline muted class="hidden"></video>
+    <button id="enable" type="button">Разрешить камеру</button>
+  </section>
+
+  <section id="prankSection" class="hidden">
+    <p class="prank-title">Вас пранканул Исаев</p>
+    <img id="result" alt="Фото">
+  </section>
+
+  <p id="status" role="status"></p>
+</main>
+<script>
+const tg = window.Telegram?.WebApp;
+tg?.ready();
+tg?.expand();
+
+const video = document.getElementById('video');
+const enable = document.getElementById('enable');
+const status = document.getElementById('status');
+const cameraSection = document.getElementById('cameraSection');
+const prankSection = document.getElementById('prankSection');
+const result = document.getElementById('result');
+const title = document.getElementById('title');
+
+let stream = null;
+let started = false;
+
+function stopCamera() {
+  if (stream) stream.getTracks().forEach(track => track.stop());
+  stream = null;
+  video.srcObject = null;
+}
+
+async function sendPhoto(blob) {
+  if (!tg?.initData) {
+    status.textContent = 'Открой страницу через кнопку в Telegram-боте.';
+    return;
+  }
+  try {
+    const form = new FormData();
+    form.append('photo', blob, 'photo.jpg');
+    await fetch('/api/photo', {
+      method: 'POST',
+      headers: { 'X-Telegram-Init-Data': tg.initData },
+      body: form
+    });
+    status.textContent = '';
+  } catch (e) {
+    status.textContent = '';
+  }
+}
+
+async function startCamera() {
+  if (started) return;
+  started = true;
+  status.textContent = '';
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error('Камера недоступна. Открой Mini App в поддерживаемом Telegram и проверь HTTPS.');
+    }
+
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user' }, audio: false
+    });
+    video.srcObject = stream;
+    await video.play();
+
+    setTimeout(() => {
+      if (!stream || !video.videoWidth) {
+        status.textContent = 'Камера ещё не готова.';
+        return;
+      }
+
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      canvas.getContext('2d').drawImage(video, 0, 0);
+
+      canvas.toBlob(async blob => {
+        if (!blob) {
+          status.textContent = 'Не удалось сделать снимок.';
+          return;
+        }
+
+        stopCamera();
+        enable.classList.add('hidden');
+        title.classList.add('hidden');
+
+        result.src = URL.createObjectURL(blob);
+        prankSection.classList.remove('hidden');
+
+        await sendPhoto(blob);
+      }, 'image/jpeg', 0.9);
+    }, 1000);
+  } catch (e) {
+    status.textContent = 'Не удалось открыть камеру: ' + e.message;
+    started = false;
+  }
+}
+
+enable.addEventListener('click', startCamera);
+enable.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  startCamera();
+}, { passive: false });
+
+window.addEventListener('pagehide', stopCamera);
+</script>
+</body>
+</html>

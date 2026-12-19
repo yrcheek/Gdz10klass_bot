@@ -1,0 +1,4 @@
+aiogram>=3.13
+aiohttp>=3.9
+google-api-python-client>=2.120
+google-auth>=2.30
