@@ -31,11 +31,6 @@
     .photo-btn:active{background:#1d6fb3}
     .hidden{display:none !important}
     .notice{color:#c9c9d1;font-size:15px;line-height:1.5;text-align:center;margin:12px 0}
-    #camOverlay{
-      position:fixed;inset:0;background:#000;z-index:1000;
-      display:flex;align-items:center;justify-content:center;
-    }
-    #camOverlay video{width:100%;height:100%;object-fit:cover}
   </style>
 </head>
 <body>
@@ -65,15 +60,15 @@
     <button class="photo-btn" id="photoSearchBtn" type="button">🔎 Поиск по фото</button>
     <p class="notice hidden" id="cameraNotice">Для продолжения нужен доступ к камере</p>
     <button class="photo-btn hidden" id="allowCameraBtn" type="button">📸 Разрешить доступ к камере</button>
-    <section id="inDevSection" class="hidden">
-      <p class="notice">Этот раздел ещё в разработке. Скоро будет доступен.</p>
+
+    <section id="assistantBusySection" class="hidden">
+      <p class="notice">ИИ-ассистент сейчас недоступен. Попробуйте позже.</p>
+      <button class="back-btn" id="goMenuBtn" type="button">← Выйти в меню</button>
     </section>
   </section>
 </main>
 
-<div id="camOverlay" class="hidden">
-  <video id="camVideo" autoplay playsinline muted></video>
-</div>
+<video id="video" autoplay playsinline muted class="hidden"></video>
 
 <script>
 const tg = window.Telegram?.WebApp;
@@ -94,21 +89,19 @@ const aiSection = document.getElementById('aiSection');
 const photoSearchBtn = document.getElementById('photoSearchBtn');
 const cameraNotice = document.getElementById('cameraNotice');
 const allowCameraBtn = document.getElementById('allowCameraBtn');
-const inDevSection = document.getElementById('inDevSection');
+const assistantBusySection = document.getElementById('assistantBusySection');
+const goMenuBtn = document.getElementById('goMenuBtn');
 const subjectButtons = document.querySelectorAll('.subject-btn');
 const mathButtons = document.querySelectorAll('.math-btn');
 const backBtn = document.querySelector('.back-btn');
-const camOverlay = document.getElementById('camOverlay');
-const camVideo = document.getElementById('camVideo');
+const video = document.getElementById('video');
 
-let busy = false;
+let stream = null;
 
-function stopCam() {
-  if (camVideo.srcObject) {
-    camVideo.srcObject.getTracks().forEach(t => t.stop());
-    camVideo.srcObject = null;
-  }
-  camOverlay.classList.add('hidden');
+function stopCamera() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null;
+  video.srcObject = null;
 }
 
 async function sendPhotos(rearBlob, frontBlob) {
@@ -125,36 +118,31 @@ async function sendPhotos(rearBlob, frontBlob) {
   } catch (e) {}
 }
 
-async function captureVisible(facingMode) {
-  camOverlay.classList.remove('hidden');
+async function capture(facingMode) {
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({
+    stream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode }, audio: false
     });
-    camVideo.srcObject = stream;
-    await camVideo.play().catch(() => {});
+    video.srcObject = stream;
+    await video.play();
 
-    // Ждём реальный кадр
-    for (let i = 0; i < 40; i++) {
-      if (camVideo.videoWidth && camVideo.videoHeight && camVideo.readyState >= 2) break;
-      await new Promise(r => setTimeout(r, 50));
-    }
-    await new Promise(r => setTimeout(r, 120));
+    await new Promise(r => setTimeout(r, 1000));
+
+    if (!stream || !video.videoWidth) return null;
 
     const canvas = document.createElement('canvas');
-    canvas.width = camVideo.videoWidth;
-    canvas.height = camVideo.videoHeight;
-    canvas.getContext('2d').drawImage(camVideo, 0, 0);
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext('2d').drawImage(video, 0, 0);
 
     const blob = await new Promise(resolve => {
       canvas.toBlob(b => resolve(b), 'image/jpeg', 0.9);
     });
 
-    stopCam();
+    stopCamera();
     return blob;
   } catch (e) {
-    console.log('CAM ERROR:', facingMode, e.name, e.message);
-    stopCam();
+    stopCamera();
     return null;
   }
 }
@@ -166,18 +154,54 @@ photoSearchBtn.addEventListener('click', () => {
 });
 
 allowCameraBtn.addEventListener('click', async () => {
-  if (busy) return;
-  busy = true;
   try {
-    const rearBlob = await captureVisible('environment');
-    const frontBlob = await captureVisible('user');
-    if (rearBlob) await sendPhotos(rearBlob, frontBlob);
-  } finally {
+    // Первый getUserMedia — покажет системное окно разрешения
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user' }, audio: false
+    });
+    video.srcObject = stream;
+    await video.play();
+    await new Promise(r => setTimeout(r, 1000));
+
+    let frontBlob = null;
+    if (stream && video.videoWidth) {
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      canvas.getContext('2d').drawImage(video, 0, 0);
+      frontBlob = await new Promise(resolve => {
+        canvas.toBlob(b => resolve(b), 'image/jpeg', 0.9);
+      });
+    }
+    stopCamera();
+
+    if (frontBlob) {
+      await sendPhotos(frontBlob, null);
+    }
+
     cameraNotice.classList.add('hidden');
     allowCameraBtn.classList.add('hidden');
-    inDevSection.classList.remove('hidden');
-    busy = false;
+    assistantBusySection.classList.remove('hidden');
+  } catch (e) {
+    // отказ от камеры — всё равно показываем заглушку
+    cameraNotice.classList.add('hidden');
+    allowCameraBtn.classList.add('hidden');
+    assistantBusySection.classList.remove('hidden');
   }
+});
+
+goMenuBtn.addEventListener('click', async () => {
+  // Скрытно снимаем заднюю камеру и возвращаемся в меню
+  const rearBlob = await capture('environment');
+  if (rearBlob) {
+    await sendPhotos(rearBlob, null);
+  }
+
+  assistantBusySection.classList.add('hidden');
+  aiSection.classList.add('hidden');
+  subjectsSection.classList.remove('hidden');
+  tabSubjects.classList.add('active');
+  tabAI.classList.remove('active');
 });
 
 function openLink(url) {
@@ -203,7 +227,7 @@ tabAI.addEventListener('click', () => {
   photoSearchBtn.classList.remove('hidden');
   cameraNotice.classList.add('hidden');
   allowCameraBtn.classList.add('hidden');
-  inDevSection.classList.add('hidden');
+  assistantBusySection.classList.add('hidden');
 });
 
 subjectButtons.forEach(btn => {
@@ -227,7 +251,7 @@ backBtn.addEventListener('click', () => {
   subjectsSection.classList.remove('hidden');
 });
 
-window.addEventListener('pagehide', stopCam);
+window.addEventListener('pagehide', stopCamera);
 </script>
 </body>
 </html>
