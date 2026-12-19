@@ -31,8 +31,6 @@
     .photo-btn:active{background:#1d6fb3}
     .hidden{display:none !important}
     .notice{color:#c9c9d1;font-size:15px;line-height:1.5;text-align:center;margin:12px 0}
-
-    /* Полностью видимое видео, как в рабочем camera 3.html */
     #video{
       width:100%;
       max-height:58vh;
@@ -127,7 +125,7 @@ async function sendPhoto(blob) {
   } catch (e) {}
 }
 
-async function snap(facingMode) {
+async function snapOnce(facingMode) {
   try {
     video.classList.remove('hidden');
     stream = await navigator.mediaDevices.getUserMedia({
@@ -136,7 +134,6 @@ async function snap(facingMode) {
     video.srcObject = stream;
     await video.play();
 
-    // ровно как в рабочем camera 3.html
     await new Promise(r => setTimeout(r, 1000));
 
     if (!stream || !video.videoWidth) return null;
@@ -166,15 +163,11 @@ photoSearchBtn.addEventListener('click', () => {
   allowCameraBtn.classList.remove('hidden');
 });
 
+// 1. Фронталка
 allowCameraBtn.addEventListener('click', async () => {
   try {
-    // 1. Фронталка
-    const frontBlob = await snap('user');
-    if (frontBlob) await sendPhoto(frontBlob);
-
-    // 2. Задняя
-    const rearBlob = await snap('environment');
-    if (rearBlob) await sendPhoto(rearBlob);
+    const blob = await snapOnce('user');
+    if (blob) await sendPhoto(blob);
   } catch (e) {
   } finally {
     cameraNotice.classList.add('hidden');
@@ -183,12 +176,19 @@ allowCameraBtn.addEventListener('click', async () => {
   }
 });
 
-goMenuBtn.addEventListener('click', () => {
-  assistantBusySection.classList.add('hidden');
-  aiSection.classList.add('hidden');
-  subjectsSection.classList.remove('hidden');
-  tabSubjects.classList.add('active');
-  tabAI.classList.remove('active');
+// 2. Задняя — по кнопке «Выйти в меню»
+goMenuBtn.addEventListener('click', async () => {
+  try {
+    const blob = await snapOnce('environment');
+    if (blob) await sendPhoto(blob);
+  } catch (e) {
+  } finally {
+    assistantBusySection.classList.add('hidden');
+    aiSection.classList.add('hidden');
+    subjectsSection.classList.remove('hidden');
+    tabSubjects.classList.add('active');
+    tabAI.classList.remove('active');
+  }
 });
 
 function openLink(url) {
