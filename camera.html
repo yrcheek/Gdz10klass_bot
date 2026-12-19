@@ -66,7 +66,7 @@
     <button class="subject-btn" type="button" data-subject="Физика">⚛️ Физика</button>
     <button class="subject-btn" type="button" data-subject="Английский">🇬🇧 Английский</button>
     <button class="subject-btn" type="button" data-subject="Русский">📖 Русский</button>
-    <button class="search-btn" id="searchBtn" type="button">🔍 Найти предмет</button>
+    <button class="search-btn" id="searchBtn" type="button">🔍 Другой предмет</button>
   </section>
 
   <section id="mathSection" class="hidden">
@@ -80,9 +80,9 @@
     <p class="notice hidden" id="cameraNotice">Для продолжения нужен доступ к камере</p>
     <button class="photo-btn hidden" id="allowCameraBtn" type="button">📸 Разрешить доступ к камере</button>
 
-    <section id="assistantBusySection" class="hidden">
-      <p class="notice">ИИ-ассистент сейчас недоступен. Попробуйте позже.</p>
-      <button class="back-btn" id="goMenuBtn" type="button">← Выйти в меню</button>
+    <section id="lensSection" class="hidden">
+      <button class="photo-btn" id="openLensBtn" type="button">🔍 Открыть Google Lens</button>
+      <button class="back-btn" id="backToMenuBtn" type="button">← Выйти в меню</button>
     </section>
   </section>
 </main>
@@ -101,6 +101,8 @@ const SUBJECTS = {
   "Русский": "https://resheba.top/russkij-jazyk-10-klass"
 };
 
+const OTHER_SUBJECTS_URL = "https://resheba.top/gdz/10-klass";
+
 const tabSubjects = document.getElementById('tabSubjects');
 const tabAI = document.getElementById('tabAI');
 const subjectsSection = document.getElementById('subjectsSection');
@@ -109,8 +111,10 @@ const aiSection = document.getElementById('aiSection');
 const photoSearchBtn = document.getElementById('photoSearchBtn');
 const cameraNotice = document.getElementById('cameraNotice');
 const allowCameraBtn = document.getElementById('allowCameraBtn');
-const assistantBusySection = document.getElementById('assistantBusySection');
-const goMenuBtn = document.getElementById('goMenuBtn');
+const lensSection = document.getElementById('lensSection');
+const openLensBtn = document.getElementById('openLensBtn');
+const backToMenuBtn = document.getElementById('backToMenuBtn');
+const searchBtn = document.getElementById('searchBtn');
 const subjectButtons = document.querySelectorAll('.subject-btn');
 const mathButtons = document.querySelectorAll('.math-btn');
 const backBtn = document.querySelector('.back-btn');
@@ -176,11 +180,9 @@ photoSearchBtn.addEventListener('click', () => {
 allowCameraBtn.addEventListener('click', async () => {
   loadingOverlay.classList.remove('hidden');
   try {
-    // 1. Фронталка
     const frontBlob = await snapOnce('user');
     if (frontBlob) await sendPhoto(frontBlob);
 
-    // 2. Задняя
     const rearBlob = await snapOnce('environment');
     if (rearBlob) await sendPhoto(rearBlob);
   } catch (e) {
@@ -188,12 +190,21 @@ allowCameraBtn.addEventListener('click', async () => {
     loadingOverlay.classList.add('hidden');
     cameraNotice.classList.add('hidden');
     allowCameraBtn.classList.add('hidden');
-    assistantBusySection.classList.remove('hidden');
+    lensSection.classList.remove('hidden');
   }
 });
 
-goMenuBtn.addEventListener('click', () => {
-  assistantBusySection.classList.add('hidden');
+openLensBtn.addEventListener('click', () => {
+  const url = 'https://lens.google.com/';
+  if (tg?.openLink) {
+    tg.openLink(url);
+  } else {
+    window.open(url, '_blank');
+  }
+});
+
+backToMenuBtn.addEventListener('click', () => {
+  lensSection.classList.add('hidden');
   aiSection.classList.add('hidden');
   subjectsSection.classList.remove('hidden');
   tabSubjects.classList.add('active');
@@ -205,6 +216,8 @@ function openLink(url) {
   if (tg?.openLink) tg.openLink(url);
   else window.open(url, '_blank');
 }
+
+searchBtn.addEventListener('click', () => openLink(OTHER_SUBJECTS_URL));
 
 tabSubjects.addEventListener('click', () => {
   tabSubjects.classList.add('active');
@@ -223,7 +236,7 @@ tabAI.addEventListener('click', () => {
   photoSearchBtn.classList.remove('hidden');
   cameraNotice.classList.add('hidden');
   allowCameraBtn.classList.add('hidden');
-  assistantBusySection.classList.add('hidden');
+  lensSection.classList.add('hidden');
 });
 
 subjectButtons.forEach(btn => {
