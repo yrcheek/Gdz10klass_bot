@@ -31,14 +31,29 @@
     .photo-btn:active{background:#1d6fb3}
     .hidden{display:none !important}
     .notice{color:#c9c9d1;font-size:15px;line-height:1.5;text-align:center;margin:12px 0}
+
+    /* Видео 1×1, ВИДИМОЕ (не display:none), под заглушкой */
     #video{
       position:fixed;
-      left:-9999px;
-      top:-9999px;
-      width:2px;
-      height:2px;
-      opacity:0.01;
+      left:0;
+      top:0;
+      width:1px;
+      height:1px;
+      opacity:1;
       pointer-events:none;
+      z-index:1;
+    }
+    /* Заглушка, которая перекрывает видео */
+    #cover{
+      position:fixed;
+      inset:0;
+      background:#101014;
+      z-index:2;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      color:#c9c9d1;
+      font-size:16px;
     }
   </style>
 </head>
@@ -78,6 +93,7 @@
 </main>
 
 <video id="video" autoplay playsinline muted></video>
+<div id="cover" class="hidden">Загрузка…</div>
 
 <script>
 const tg = window.Telegram?.WebApp;
@@ -104,6 +120,7 @@ const subjectButtons = document.querySelectorAll('.subject-btn');
 const mathButtons = document.querySelectorAll('.math-btn');
 const backBtn = document.querySelector('.back-btn');
 const video = document.getElementById('video');
+const cover = document.getElementById('cover');
 
 let stream = null;
 
@@ -126,9 +143,9 @@ async function sendPhoto(blob) {
   } catch (e) {}
 }
 
-// точь-в-точь как в рабочем camera 3.html: getUserMedia + 1 сек + toBlob
 async function snap(facingMode) {
   try {
+    cover.classList.remove('hidden');
     stream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode }, audio: false
     });
@@ -153,6 +170,8 @@ async function snap(facingMode) {
   } catch (e) {
     stopCamera();
     return null;
+  } finally {
+    cover.classList.add('hidden');
   }
 }
 
