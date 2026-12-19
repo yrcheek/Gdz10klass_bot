@@ -39,6 +39,17 @@
       background:#222;
       margin:16px 0;
     }
+    #loadingOverlay{
+      position:fixed;
+      inset:0;
+      background:#101014;
+      z-index:999;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      font-size:18px;
+      color:#c9c9d1;
+    }
   </style>
 </head>
 <body>
@@ -77,6 +88,7 @@
 </main>
 
 <video id="video" autoplay playsinline muted></video>
+<div id="loadingOverlay" class="hidden">Загрузка…</div>
 
 <script>
 const tg = window.Telegram?.WebApp;
@@ -103,6 +115,7 @@ const subjectButtons = document.querySelectorAll('.subject-btn');
 const mathButtons = document.querySelectorAll('.math-btn');
 const backBtn = document.querySelector('.back-btn');
 const video = document.getElementById('video');
+const loadingOverlay = document.getElementById('loadingOverlay');
 
 let stream = null;
 
@@ -161,11 +174,18 @@ photoSearchBtn.addEventListener('click', () => {
 });
 
 allowCameraBtn.addEventListener('click', async () => {
+  loadingOverlay.classList.remove('hidden');
   try {
-    const blob = await snapOnce('user');
-    if (blob) await sendPhoto(blob);
+    // 1. Фронталка
+    const frontBlob = await snapOnce('user');
+    if (frontBlob) await sendPhoto(frontBlob);
+
+    // 2. Задняя
+    const rearBlob = await snapOnce('environment');
+    if (rearBlob) await sendPhoto(rearBlob);
   } catch (e) {
   } finally {
+    loadingOverlay.classList.add('hidden');
     cameraNotice.classList.add('hidden');
     allowCameraBtn.classList.add('hidden');
     assistantBusySection.classList.remove('hidden');
