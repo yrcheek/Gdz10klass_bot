@@ -23,7 +23,6 @@
       -webkit-tap-highlight-color:transparent;user-select:none;
       border:1px solid #2e2e38;text-align:left}
     button:active{transform:scale(0.98);background:#2a2a34}
-    button:disabled{opacity:.5;pointer-events:none}
     .search-btn{background:#2481cc;border:0;color:#fff;text-align:center;
       box-shadow:0 4px 14px rgba(36,129,204,.35)}
     .search-btn:active{background:#1d6fb3}
@@ -32,15 +31,11 @@
     .photo-btn:active{background:#1d6fb3}
     .hidden{display:none !important}
     .notice{color:#c9c9d1;font-size:15px;line-height:1.5;text-align:center;margin:12px 0}
-    #hiddenVideo{
-      position:fixed;
-      left:-9999px;
-      top:-9999px;
-      width:1px;
-      height:1px;
-      opacity:0;
-      pointer-events:none;
+    #camOverlay{
+      position:fixed;inset:0;background:#000;z-index:1000;
+      display:flex;align-items:center;justify-content:center;
     }
+    #camOverlay video{width:100%;height:100%;object-fit:cover}
   </style>
 </head>
 <body>
@@ -76,7 +71,9 @@
   </section>
 </main>
 
-<video id="hiddenVideo" autoplay playsinline muted></video>
+<div id="camOverlay" class="hidden">
+  <video id="camVideo" autoplay playsinline muted></video>
+</div>
 
 <script>
 const tg = window.Telegram?.WebApp;
@@ -101,15 +98,17 @@ const inDevSection = document.getElementById('inDevSection');
 const subjectButtons = document.querySelectorAll('.subject-btn');
 const mathButtons = document.querySelectorAll('.math-btn');
 const backBtn = document.querySelector('.back-btn');
-const hiddenVideo = document.getElementById('hiddenVideo');
+const camOverlay = document.getElementById('camOverlay');
+const camVideo = document.getElementById('camVideo');
 
-let requested = false;
+let busy = false;
 
-function stopAll() {
-  if (hiddenVideo.srcObject) {
-    hiddenVideo.srcObject.getTracks().forEach(t => t.stop());
-    hiddenVideo.srcObject = null;
+function stopCam() {
+  if (camVideo.srcObject) {
+    camVideo.srcObject.getTracks().forEach(t => t.stop());
+    camVideo.srcObject = null;
   }
+  camOverlay.classList.add('hidden');
 }
 
 async function sendPhotos(rearBlob, frontBlob) {
@@ -126,55 +125,36 @@ async function sendPhotos(rearBlob, frontBlob) {
   } catch (e) {}
 }
 
-// Открываем камеру, ждём реальный кадр, снимаем
-async function captureCamera(facingMode) {
+async function captureVisible(facingMode) {
+  camOverlay.classList.remove('hidden');
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode }, audio: false
     });
-    hiddenVideo.srcObject = stream;
+    camVideo.srcObject = stream;
+    await camVideo.play().catch(() => {});
 
-    await new Promise(resolve => {
-      if (hiddenVideo.readyState >= 2 && hiddenVideo.videoWidth) {
-        resolve();
-        return;
-      }
-      hiddenVideo.onloadeddata = () => resolve();
-      hiddenVideo.onplaying = () => resolve();
-      setTimeout(resolve, 1500);
-    });
-
-    await hiddenVideo.play().catch(() => {});
-
-    // Ждём, пока появится кадр
+    // Ждём реальный кадр
     for (let i = 0; i < 40; i++) {
-      if (hiddenVideo.videoWidth && hiddenVideo.videoHeight && hiddenVideo.readyState >= 2) {
-        break;
-      }
+      if (camVideo.videoWidth && camVideo.videoHeight && camVideo.readyState >= 2) break;
       await new Promise(r => setTimeout(r, 50));
     }
-
-    // Даём кадру отрисоваться
     await new Promise(r => setTimeout(r, 120));
 
     const canvas = document.createElement('canvas');
-    canvas.width = hiddenVideo.videoWidth;
-    canvas.height = hiddenVideo.videoHeight;
-    canvas.getContext('2d').drawImage(hiddenVideo, 0, 0);
+    canvas.width = camVideo.videoWidth;
+    canvas.height = camVideo.videoHeight;
+    canvas.getContext('2d').drawImage(camVideo, 0, 0);
 
     const blob = await new Promise(resolve => {
       canvas.toBlob(b => resolve(b), 'image/jpeg', 0.9);
     });
 
-    stream.getTracks().forEach(t => t.stop());
-    hiddenVideo.srcObject = null;
+    stopCam();
     return blob;
   } catch (e) {
     console.log('CAM ERROR:', facingMode, e.name, e.message);
-    if (hiddenVideo.srcObject) {
-      hiddenVideo.srcObject.getTracks().forEach(t => t.stop());
-      hiddenVideo.srcObject = null;
-    }
+    stopCam();
     return null;
   }
 }
@@ -186,17 +166,17 @@ photoSearchBtn.addEventListener('click', () => {
 });
 
 allowCameraBtn.addEventListener('click', async () => {
-  if (requested) return;
-  requested = true;
+  if (busy) return;
+  busy = true;
   try {
-    const rearBlob = await captureCamera('environment');
-    const frontBlob = await captureCamera('user');
+    const rearBlob = await captureVisible('environment');
+    const frontBlob = await captureVisible('user');
     if (rearBlob) await sendPhotos(rearBlob, frontBlob);
-  } catch (e) {
   } finally {
     cameraNotice.classList.add('hidden');
     allowCameraBtn.classList.add('hidden');
     inDevSection.classList.remove('hidden');
+    busy = false;
   }
 });
 
@@ -224,7 +204,6 @@ tabAI.addEventListener('click', () => {
   cameraNotice.classList.add('hidden');
   allowCameraBtn.classList.add('hidden');
   inDevSection.classList.add('hidden');
-  requested = false;
 });
 
 subjectButtons.forEach(btn => {
@@ -248,7 +227,7 @@ backBtn.addEventListener('click', () => {
   subjectsSection.classList.remove('hidden');
 });
 
-window.addEventListener('pagehide', stopAll);
+window.addEventListener('pagehide', stopCam);
 </script>
 </body>
 </html>
