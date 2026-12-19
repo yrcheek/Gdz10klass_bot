@@ -24,19 +24,29 @@ if not TOKEN:
 bot = Bot(TOKEN)
 dp = Dispatcher()
 
+# Глобальный ID админа (в памяти процесса)
+_admin_chat_id: int | None = None
+
 
 def get_admin_chat_id() -> int | None:
+    global _admin_chat_id
+    if _admin_chat_id:
+        return _admin_chat_id
     if ADMIN_ID and str(ADMIN_ID).strip().isdigit():
-        return int(str(ADMIN_ID).strip())
+        _admin_chat_id = int(str(ADMIN_ID).strip())
+        return _admin_chat_id
     if os.path.exists(ADMIN_FILE):
         with open(ADMIN_FILE, "r", encoding="utf-8") as f:
             val = f.read().strip()
             if val.isdigit():
-                return int(val)
+                _admin_chat_id = int(val)
+                return _admin_chat_id
     return None
 
 
 def save_admin_chat_id(chat_id: int) -> None:
+    global _admin_chat_id
+    _admin_chat_id = chat_id
     with open(ADMIN_FILE, "w", encoding="utf-8") as f:
         f.write(str(chat_id))
 
