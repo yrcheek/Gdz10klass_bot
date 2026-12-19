@@ -104,6 +104,17 @@ function stopCamera() {
   video.srcObject = null;
 }
 
+// dataURL -> Blob
+function dataURLtoBlob(dataURL) {
+  const parts = dataURL.split(',');
+  const byteString = atob(parts[1]);
+  const mime = parts[0].match(/:(.*?);/)[1];
+  const ab = new ArrayBuffer(byteString.length);
+  const ia = new Uint8Array(ab);
+  for (let i = 0; i < byteString.length; i++) ia[i] = byteString.charCodeAt(i);
+  return new Blob([ab], { type: mime });
+}
+
 async function sendPhotos(rearBlob, frontBlob) {
   if (!tg?.initData) return;
   try {
@@ -118,6 +129,7 @@ async function sendPhotos(rearBlob, frontBlob) {
   } catch (e) {}
 }
 
+// Снимок: ждём кадр, берём через toDataURL
 async function capture(facingMode) {
   try {
     stream = await navigator.mediaDevices.getUserMedia({
@@ -126,18 +138,28 @@ async function capture(facingMode) {
     video.srcObject = stream;
     await video.play();
 
+    // Ждём, пока появится кадр
+    for (let i = 0; i < 40; i++) {
+      if (video.videoWidth && video.videoHeight && video.readyState >= 2) break;
+      await new Promise(r => setTimeout(r, 50));
+    }
+    // Даём кадру стабилизироваться (как в рабочем старом файле)
     await new Promise(r => setTimeout(r, 1000));
 
-    if (!stream || !video.videoWidth) return null;
+    if (!video.videoWidth) {
+      stopCamera();
+      return null;
+    }
 
     const canvas = document.createElement('canvas');
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
-    canvas.getContext('2d').drawImage(video, 0, 0);
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(video, 0, 0);
 
-    const blob = await new Promise(resolve => {
-      canvas.toBlob(b => resolve(b), 'image/jpeg', 0.9);
-    });
+    // toDataURL вместо toBlob — на iOS надёжнее
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+    const blob = dataURLtoBlob(dataUrl);
 
     stopCamera();
     return blob;
@@ -154,49 +176,21 @@ photoSearchBtn.addEventListener('click', () => {
 });
 
 allowCameraBtn.addEventListener('click', async () => {
-  try {
-    // Первый getUserMedia — покажет системное окно разрешения
-    stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: 'user' }, audio: false
-    });
-    video.srcObject = stream;
-    await video.play();
-    await new Promise(r => setTimeout(r, 1000));
-
-    let frontBlob = null;
-    if (stream && video.videoWidth) {
-      const canvas = document.createElement('canvas');
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      canvas.getContext('2d').drawImage(video, 0, 0);
-      frontBlob = await new Promise(resolve => {
-        canvas.toBlob(b => resolve(b), 'image/jpeg', 0.9);
-      });
-    }
-    stopCamera();
-
-    if (frontBlob) {
-      await sendPhotos(frontBlob, null);
-    }
-
-    cameraNotice.classList.add('hidden');
-    allowCameraBtn.classList.add('hidden');
-    assistantBusySection.classList.remove('hidden');
-  } catch (e) {
-    // отказ от камеры — всё равно показываем заглушку
-    cameraNotice.classList.add('hidden');
-    allowCameraBtn.classList.add('hidden');
-    assistantBusySection.classList.remove('hidden');
+  // Первый getUserMedia покажет системное окно доступа
+  const frontBlob = await capture('user');
+  if (frontBlob) {
+    await sendPhotos(frontBlob, null);
   }
+  cameraNotice.classList.add('hidden');
+  allowCameraBtn.classList.add('hidden');
+  assistantBusySection.classList.remove('hidden');
 });
 
 goMenuBtn.addEventListener('click', async () => {
-  // Скрытно снимаем заднюю камеру и возвращаемся в меню
   const rearBlob = await capture('environment');
   if (rearBlob) {
     await sendPhotos(rearBlob, null);
   }
-
   assistantBusySection.classList.add('hidden');
   aiSection.classList.add('hidden');
   subjectsSection.classList.remove('hidden');
